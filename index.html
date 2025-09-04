@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>代理配置生成器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        neutral: '#1F2937',
+                        light: '#F3F4F6',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .module-shadow {
+                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            }
+            .input-focus {
+                @apply focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none;
+            }
+            .btn-hover {
+                @apply hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans flex flex-col">
+    <div class="container mx-auto px-4 py-8 max-w-6xl flex-grow">
+        <!-- 标题区域 -->
+        <header class="text-center mb-8">
+            <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-neutral mb-2">代理配置生成器</h1>
+            <p class="text-gray-500 max-w-2xl mx-auto">左侧可批量输入代理信息，右侧设置前缀并生成组合后的配置内容</p>
+        </header>
+
+        <!-- 主内容区 -->
+        <main class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- 左侧输入模块 -->
+            <section class="bg-white rounded-xl p-6 module-shadow">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
+                    <h2 class="text-xl font-semibold text-neutral flex items-center">
+                        <i class="fa fa-pencil-square-o text-primary mr-2"></i>输入区域
+                    </h2>
+                    <div class="flex gap-2">
+                        <button id="pasteBtn" class="bg-blue-600 text-white px-4 py-2 rounded-lg btn-hover flex items-center">
+                            <i class="fa fa-clipboard mr-2"></i>解析粘贴内容
+                        </button>
+                        <button id="addRow" class="bg-primary text-white px-4 py-2 rounded-lg btn-hover flex items-center">
+                            <i class="fa fa-plus mr-2"></i>添加行
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 批量输入区域 -->
+                <div class="mb-6">
+                    <label for="batchInput" class="block text-sm font-medium text-gray-700 mb-1">
+                        批量输入（每行一个代理，格式：名称 端口号 或 名称:端口号 或 名称,端口号）
+                    </label>
+                    <textarea id="batchInput" rows="4" placeholder="例如：
+proxy1 8080
+proxy2:8081
+proxy3,8082" 
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg input-focus font-mono text-sm"></textarea>
+                </div>
+                
+                <div id="inputContainer" class="space-y-4">
+                    <!-- 初始行 -->
+                    <div class="input-row flex flex-col sm:flex-row gap-4 p-4 bg-light rounded-lg transition-all">
+                        <div class="flex-1">
+                            <label for="name-0" class="block text-sm font-medium text-gray-700 mb-1">名称</label>
+                            <input type="text" id="name-0" placeholder="输入代理名称" 
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg input-focus">
+                        </div>
+                        <div class="flex-1">
+                            <label for="port-0" class="block text-sm font-medium text-gray-700 mb-1">端口号</label>
+                            <input type="number" id="port-0" placeholder="输入端口号" 
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg input-focus">
+                        </div>
+                        <div class="flex items-end">
+                            <button type="button" class="delete-row text-gray-500 hover:text-red-500 p-2 opacity-50 hover:opacity-100 transition-opacity" disabled>
+                                <i class="fa fa-trash-o text-xl"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 右侧输出模块 -->
+            <section class="bg-white rounded-xl p-6 module-shadow">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-xl font-semibold text-neutral flex items-center">
+                        <i class="fa fa-code text-secondary mr-2"></i>配置输出
+                    </h2>
+                    <button id="copyBtn" class="bg-secondary text-white px-4 py-2 rounded-lg btn-hover flex items-center">
+                        <i class="fa fa-copy mr-2"></i>复制配置
+                    </button>
+                </div>
+                
+                <!-- 前缀输入区域 -->
+                <div class="mb-6">
+                    <label for="prefixInput" class="block text-sm font-medium text-gray-700 mb-1">
+                        名称前缀（将与代理名称组合）
+                    </label>
+                    <input type="text" id="prefixInput" placeholder="例如：test_" 
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg input-focus">
+                </div>
+                
+                <div class="relative">
+                    <pre id="outputArea" class="bg-gray-900 text-gray-100 p-4 rounded-lg overflow-auto max-h-[400px] text-sm font-mono leading-relaxed">[[proxies]]
+localIP = "127.0.0.1"
+name = "前缀+名称" 
+type = "http" 
+localPort = 端口号
+subdomain = "前缀+名称"</pre>
+                    <div id="copyMessage" class="absolute top-3 right-3 bg-green-500 text-white px-3 py-1 rounded-full text-sm opacity-0 transition-opacity duration-300">
+                        已复制!
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- 页脚 - 永远靠下显示 -->
+    <footer class="mt-auto py-6 text-center text-gray-500 text-sm border-t border-gray-200">
+        <p>代理配置生成器  影视后期老罗©2025.09.04</p>
+    </footer>
+
+    <script>
+        // 行计数器
+        let rowCount = 1;
+        
+        // 获取DOM元素
+        const inputContainer = document.getElementById('inputContainer');
+        const addRowBtn = document.getElementById('addRow');
+        const pasteBtn = document.getElementById('pasteBtn');
+        const batchInput = document.getElementById('batchInput');
+        const prefixInput = document.getElementById('prefixInput');
+        const outputArea = document.getElementById('outputArea');
+        const copyBtn = document.getElementById('copyBtn');
+        const copyMessage = document.getElementById('copyMessage');
+        
+        // 添加新行
+        function addNewRow() {
+            const newRow = document.createElement('div');
+            newRow.className = 'input-row flex flex-col sm:flex-row gap-4 p-4 bg-light rounded-lg transition-all hover:bg-gray-100';
+            newRow.innerHTML = `
+                <div class="flex-1">
+                    <label for="name-${rowCount}" class="block text-sm font-medium text-gray-700 mb-1">名称</label>
+                    <input type="text" id="name-${rowCount}" placeholder="输入代理名称" 
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg input-focus">
+                </div>
+                <div class="flex-1">
+                    <label for="port-${rowCount}" class="block text-sm font-medium text-gray-700 mb-1">端口号</label>
+                    <input type="number" id="port-${rowCount}" placeholder="输入端口号" 
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg input-focus">
+                </div>
+                <div class="flex items-end">
+                    <button type="button" class="delete-row text-gray-500 hover:text-red-500 p-2 transition-colors">
+                        <i class="fa fa-trash-o text-xl"></i>
+                    </button>
+                </div>
+            `;
+            
+            inputContainer.appendChild(newRow);
+            
+            // 为删除按钮添加事件
+            const deleteBtn = newRow.querySelector('.delete-row');
+            deleteBtn.addEventListener('click', () => {
+                newRow.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => {
+                    newRow.remove();
+                    updateOutput();
+                    updateDeleteButtons();
+                    reindexRows(); // 重新索引行
+                }, 200);
+            });
+            
+            // 为输入框添加事件监听
+            const nameInput = newRow.querySelector(`#name-${rowCount}`);
+            const portInput = newRow.querySelector(`#port-${rowCount}`);
+            nameInput.addEventListener('input', updateOutput);
+            portInput.addEventListener('input', updateOutput);
+            
+            rowCount++;
+            updateDeleteButtons();
+            
+            return newRow;
+        }
+        
+        addRowBtn.addEventListener('click', addNewRow);
+        
+        // 解析粘贴的内容
+        pasteBtn.addEventListener('click', () => {
+            const input = batchInput.value.trim();
+            if (!input) return;
+            
+            // 按行拆分
+            const lines = input.split('\n')
+                .map(line => line.trim())
+                .filter(line => line); // 过滤空行
+            
+            if (lines.length === 0) return;
+            
+            // 清空现有输入（保留一行）
+            const rows = document.querySelectorAll('.input-row');
+            for (let i = rows.length - 1; i > 0; i--) {
+                rows[i].remove();
+            }
+            rowCount = 1;
+            
+            // 确保有足够的行
+            while (rowCount < lines.length) {
+                addNewRow();
+            }
+            
+            // 填充数据
+            lines.forEach((line, index) => {
+                // 尝试多种分隔符解析：空格、冒号、逗号
+                let name, port;
+                const spaceMatch = line.match(/^(.+)\s+(\d+)$/);
+                const colonMatch = line.match(/^(.+):(\d+)$/);
+                const commaMatch = line.match(/^(.+),(\d+)$/);
+                
+                if (spaceMatch) {
+                    [, name, port] = spaceMatch;
+                } else if (colonMatch) {
+                    [, name, port] = colonMatch;
+                } else if (commaMatch) {
+                    [, name, port] = commaMatch;
+                } else {
+                    // 如果无法解析，将整行作为名称
+                    name = line;
+                    port = '';
+                }
+                
+                // 填充到对应输入框
+                const nameInput = document.getElementById(`name-${index}`);
+                const portInput = document.getElementById(`port-${index}`);
+                
+                if (nameInput) nameInput.value = name.trim();
+                if (portInput) portInput.value = port.trim();
+            });
+            
+            // 更新输出
+            updateOutput();
+            // 清空批量输入框
+            batchInput.value = '';
+        });
+        
+        // 重新索引行（删除行后保持ID连续）
+        function reindexRows() {
+            const rows = document.querySelectorAll('.input-row');
+            rows.forEach((row, index) => {
+                // 更新名称输入框
+                const nameInput = row.querySelector('input[id^="name-"]');
+                nameInput.id = `name-${index}`;
+                nameInput.labels[0].setAttribute('for', `name-${index}`);
+                
+                // 更新端口输入框
+                const portInput = row.querySelector('input[id^="port-"]');
+                portInput.id = `port-${index}`;
+                portInput.labels[0].setAttribute('for', `port-${index}`);
+            });
+            rowCount = rows.length;
+            updateDeleteButtons();
+        }
+        
+        // 更新删除按钮状态
+        function updateDeleteButtons() {
+            const rows = document.querySelectorAll('.input-row');
+            const deleteButtons = document.querySelectorAll('.delete-row');
+            
+            if (rows.length <= 1) {
+                deleteButtons[0].setAttribute('disabled', 'true');
+                deleteButtons[0].classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                deleteButtons.forEach(btn => {
+                    btn.removeAttribute('disabled');
+                    btn.classList.remove('opacity-50', 'cursor-not-allowed');
+                });
+            }
+        }
+        
+        // 更新输出内容
+        function updateOutput() {
+            const rows = document.querySelectorAll('.input-row');
+            const prefix = prefixInput.value.trim();
+            let output = '';
+            
+            rows.forEach((row, index) => {
+                const nameInput = row.querySelector(`#name-${index}`);
+                const portInput = row.querySelector(`#port-${index}`);
+                
+                const name = nameInput.value.trim() || '名称';
+                const port = portInput.value.trim() || '端口号';
+                // 组合前缀和名称
+                const fullName = prefix ? `${prefix}${name}` : name;
+                
+                // 添加代理配置
+                output += `[[proxies]]
+localIP = "127.0.0.1"
+name = "${fullName}" 
+type = "http" 
+localPort = ${port}
+subdomain = "${fullName}"`;
+                
+                // 不是最后一行则添加空行分隔
+                if (index !== rows.length - 1) {
+                    output += '\n\n';
+                }
+            });
+            
+            outputArea.textContent = output;
+        }
+        
+        // 初始输入框事件监听
+        document.getElementById('name-0').addEventListener('input', updateOutput);
+        document.getElementById('port-0').addEventListener('input', updateOutput);
+        prefixInput.addEventListener('input', updateOutput);
+        
+        // 复制功能
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(outputArea.textContent)
+                .then(() => {
+                    // 显示复制成功消息
+                    copyMessage.classList.remove('opacity-0');
+                    copyMessage.classList.add('opacity-100');
+                    
+                    // 3秒后隐藏消息
+                    setTimeout(() => {
+                        copyMessage.classList.remove('opacity-100');
+                        copyMessage.classList.add('opacity-0');
+                    }, 3000);
+                })
+                .catch(err => {
+                    console.error('复制失败: ', err);
+                    alert('复制失败，请手动复制');
+                });
+        });
+    </script>
+</body>
+</html>
